@@ -835,7 +835,16 @@ fn reload_proxy(cfg: &CertbotConfig) -> Result<(), String> {
             .map(|o| String::from_utf8_lossy(&o.stdout).trim() == "active")
             .unwrap_or(false);
         if active {
-            let _ = Command::new("systemctl").args(["reload", service]).status();
+            if service == "wolfproxy" {
+                // wolfproxy doesn't support systemctl reload (lacks ExecReload),
+                // so we must restart it to apply new certificates. Detach with a sleep
+                // to prevent cutting off any in-flight WebUI response.
+                let _ = Command::new("sh")
+                    .args(["-c", "nohup sh -c 'sleep 1; systemctl restart wolfproxy' >/dev/null 2>&1 < /dev/null &"])
+                    .status();
+            } else {
+                let _ = Command::new("systemctl").args(["reload", service]).status();
+            }
             return Ok(());
         }
     }
